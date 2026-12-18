@@ -154,8 +154,25 @@ func getCSVReader(in io.Reader) CSVReader {
 // Marshal functions
 
 // MarshalFile saves the interface as CSV in the file.
+//
+// The file is cut where the write ends, so a file that already held a longer
+// data set does not keep the leftover rows after the new one. A file opened for
+// appending keeps what it already had: the cut is made at the end of this write,
+// not at the start of it.
 func MarshalFile(in interface{}, file *os.File) (err error) {
-	return Marshal(in, file)
+	if err := Marshal(in, file); err != nil {
+		return err
+	}
+	// Only a regular file has an end to cut at: a pipe or a device does not.
+	fi, statErr := file.Stat()
+	if statErr != nil || !fi.Mode().IsRegular() {
+		return nil
+	}
+	end, err := file.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return err
+	}
+	return file.Truncate(end)
 }
 
 // MarshalString returns the CSV string from the interface.
